@@ -129,8 +129,9 @@ export function AppProvider({ children }) {
     localStorage.setItem(STORAGE_KEY_AMBITO, ambito);
   }, [ambito]);
 
-  const login = useCallback(async (email, password) => {
-    const data = await apiPost('/api/auth/login', { email, password });
+  const login = useCallback(async (email, password, ruolo) => {
+    const payload = ruolo ? { email, password, ruolo } : { email, password };
+    const data = await apiPost('/api/auth/login', payload);
     setStoredToken(data.token);
     setAuthUser(data.user);
     if (data.organization?.nome) setOrganizationName(data.organization.nome);

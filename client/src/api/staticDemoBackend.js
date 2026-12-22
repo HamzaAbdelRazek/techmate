@@ -358,10 +358,18 @@ export async function handleStaticRequest(method, fullPath, body, token) {
 
   // --- AUTH ---
   if (method === 'POST' && pathname === '/api/auth/login') {
-    const email = String(body?.email || '').trim().toLowerCase();
+    const cleanId = String(body?.email || body?.username || '').trim().toLowerCase();
     const password = String(body?.password || '');
-    const found = db.users.find((u) => u.email.toLowerCase() === email && u.password === password);
-    if (!found) fail(401, 'Credenziali non valide. Controlla email e password.');
+    const selectedRole = body?.ruolo;
+    const found = db.users.find((u) => {
+      const em = u.email.toLowerCase();
+      const prefix = em.split('@')[0];
+      return (em === cleanId || u.nome.toLowerCase() === cleanId || prefix === cleanId) && u.password === password;
+    });
+    if (!found) fail(401, 'Credenziali non valide. Controlla user e password.');
+    if (selectedRole && found.ruolo !== selectedRole) {
+      fail(403, `Il ruolo selezionato ("${selectedRole}") non corrisponde a questo account.`);
+    }
     const safeUser = { id: found.id, nome: found.nome, email: found.email, ruolo: found.ruolo, organization_id: found.organization_id };
     return {
       token: `demo-user-${found.id}`,

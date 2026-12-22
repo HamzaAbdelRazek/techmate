@@ -176,8 +176,15 @@ async function main() {
     assert.equal(commPost.status, 201);
     const commId = commPost.data.solution.id;
 
-    // 4. Admin: crea, modifica, rigenera QR, modera Community ed elimina dispositivo con pulizia file
-    const adminAuth = await login('admin@techmate.it', 'admin123');
+    // 4. Admin: login per username ('admin') + verifica blocco ruolo errato (403)
+    const wrongRoleLogin = await reqJson('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin', password: 'admin123', ruolo: 'domestico' }),
+    });
+    assert.equal(wrongRoleLogin.status, 403, 'Login con ruolo errato deve restituire 403');
+
+    const adminAuth = await login('admin', 'admin123');
     const adminH = { Authorization: `Bearer ${adminAuth.token}` };
 
     assert.equal((await reqJson('/api/users', { headers: adminH })).status, 200);

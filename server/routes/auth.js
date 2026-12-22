@@ -7,25 +7,37 @@ const router = express.Router();
 
 /**
  * POST /api/auth/login
- * Autenticazione reale con email e password per tutti i ruoli (admin, domestico, operatore, esperto).
+ * Autenticazione reale con user/email, password e verifica opzionale del ruolo selezionato.
  */
 router.post('/login', (req, res) => {
-  const { email, password } = req.body || {};
-  const cleanEmail = String(email || '').trim().toLowerCase();
+  const { email, username, password, ruolo } = req.body || {};
+  const cleanId = String(email || username || '').trim().toLowerCase();
   const cleanPassword = String(password || '');
 
-  if (!cleanEmail || !cleanPassword) {
-    return res.status(400).json({ error: 'Inserisci email e password.' });
+  if (!cleanId || !cleanPassword) {
+    return res.status(400).json({ error: 'Inserisci user/email e password.' });
   }
 
   const user = db
     .prepare(
-      'SELECT id, nome, email, password_hash, ruolo, organization_id FROM users WHERE LOWER(email) = ?'
+      `
+      SELECT id, nome, email, password_hash, ruolo, organization_id
+      FROM users
+      WHERE LOWER(email) = ?
+         OR LOWER(nome) = ?
+         OR LOWER(SUBSTR(email, 1, INSTR(email, '@') - 1)) = ?
+    `
     )
-    .get(cleanEmail);
+    .get(cleanId, cleanId, cleanId);
 
   if (!user || !verifyPassword(cleanPassword, user.password_hash)) {
-    return res.status(401).json({ error: 'Credenziali non valide. Controlla email e password.' });
+    return res.status(401).json({ error: 'Credenziali non valide. Controlla user e password.' });
+  }
+
+  if (ruolo && user.ruolo !== ruolo) {
+    return res.status(403).json({
+      error: `Il ruolo selezionato ("${ruolo}") non corrisponde a questo account.`,
+    });
   }
 
   const safeUser = {
