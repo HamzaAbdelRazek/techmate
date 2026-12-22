@@ -1,0 +1,16 @@
+{
+  "name": "techmate-mvp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TechMate - Assistente intelligente e memoria condivisa per la diagnosi guidata (Fabbricando 2027 - ITS Academy Smart Automation Udine)",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "dev": "concurrently -n API,WEB -c cyan,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "start": "concurrently -n API,WEB -c cyan,green \"npm --prefix server start\" \"npm --prefix client run preview -- --port 5173\"",
+    "build": "npm --prefix client run build",
+    "test": "node server/tests/e2e.test.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

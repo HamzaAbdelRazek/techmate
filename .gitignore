@@ -1,0 +1,25 @@
+# Dipendenze
+node_modules/
+server/node_modules/
+client/node_modules/
+
+# Build frontend
+client/dist/
+
+# Variabili d'ambiente locali (non committare mai chiavi API)
+.env
+server/.env
+client/.env
+
+# Database SQLite e file caricati in locale
+server/data/*.db
+server/data/*.db-wal
+server/data/*.db-shm
+server/uploads/datasheets/*.pdf
+server/uploads/qrcodes/*.png
+server/uploads/qrcodes/.qr-manifest.json
+
+# Log e file di sistema
+*.log
+.DS_Store
+Thumbs.db
