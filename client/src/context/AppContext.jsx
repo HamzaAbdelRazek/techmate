@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  IS_STATIC_DEMO,
   apiGet,
   apiPatch,
   apiPost,
@@ -205,6 +206,12 @@ export function AppProvider({ children }) {
     }
 
     refreshAlerts();
+
+    // In modalità statica GitHub Pages non aprire EventSource SSE (non esiste un server Node remoto)
+    if (IS_STATIC_DEMO) {
+      setSseConnected(true);
+      return;
+    }
 
     let eventSource = null;
     try {

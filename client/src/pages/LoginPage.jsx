@@ -63,14 +63,8 @@ export default function LoginPage() {
     }
   }
 
+  // I profili demo rapidi sono solo per utenti Casa e Azienda; l'Admin effettua sempre il login con credenziali nel form
   const quickProfiles = [
-    {
-      key: 'admin',
-      icon: ShieldCheck,
-      badge: 'ADMIN',
-      style: 'border-violet-200 hover:border-violet-400 bg-violet-50/60 text-violet-900',
-      iconStyle: 'bg-violet-600 text-white',
-    },
     {
       key: 'domestico',
       icon: House,
@@ -218,15 +212,23 @@ export default function LoginPage() {
         </form>
       </div>
 
-      {/* Colonna Destra: Accesso rapido Demo per tutti e 4 i ruoli */}
+      {/* Colonna Destra: Accesso rapido Demo Utenti + nota Admin */}
       <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3">
         <div>
           <h2 className="font-extrabold text-base text-slate-900">
-            Accesso rapido Demo (1 clic)
+            Accesso rapido Demo (Casa &amp; Azienda)
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Ogni pulsante esegue un login reale con token firmato dal backend.
+            Seleziona un profilo utente demo oppure accedi come <strong>Admin</strong> dal form a sinistra.
           </p>
+        </div>
+
+        <div className="p-3 rounded-2xl bg-violet-50 border border-violet-200 text-xs text-violet-900 flex items-start gap-2">
+          <ShieldCheck className="w-4 h-4 text-violet-600 shrink-0 mt-0.5" />
+          <span>
+            <strong>Accesso Amministratore protetto:</strong> inserisci email e password Admin nel
+            form per accedere al Pannello Admin e alla Documentazione Tecnica riservata.
+          </span>
         </div>
 
         <div className="space-y-2.5">

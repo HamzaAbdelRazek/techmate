@@ -21,9 +21,9 @@ export default function HomePage() {
   const navigate = useNavigate();
   const {
     organizationName,
+    isAdmin,
     selectCasaMode,
     selectAziendaMode,
-    loginAsDemoRole,
   } = useApp();
 
   const [selectedAziendaRole, setSelectedAziendaRole] = useState('operatore');
@@ -44,16 +44,6 @@ export default function HomePage() {
     try {
       await selectAziendaMode(selectedAziendaRole);
       navigate(selectedAziendaRole === 'esperto' ? '/esperto' : '/dispositivi');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function enterAdmin() {
-    setBusy(true);
-    try {
-      await loginAsDemoRole('admin');
-      navigate('/admin');
     } finally {
       setBusy(false);
     }
@@ -262,22 +252,32 @@ export default function HomePage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Link
-            to="/login"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-violet-300 text-violet-800 hover:bg-violet-100 text-sm font-bold"
-          >
-            <LogIn className="w-4 h-4" />
-            Login con credenziali
-          </Link>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={enterAdmin}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold shadow-sm disabled:opacity-60"
-          >
-            Entra come Admin Demo
-            <ArrowRight className="w-4 h-4" />
-          </button>
+          {isAdmin ? (
+            <>
+              <Link
+                to="/admin"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold shadow-sm"
+              >
+                Apri Pannello Admin
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                to="/admin/guida"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-violet-300 text-violet-800 hover:bg-violet-100 text-sm font-bold"
+              >
+                Guida Tecnica &amp; API
+              </Link>
+            </>
+          ) : (
+            <Link
+              to="/login"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold shadow-sm"
+            >
+              <LogIn className="w-4 h-4" />
+              Login Amministratore
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          )}
         </div>
       </section>
     </div>

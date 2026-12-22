@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { X, Download, Printer, QrCode, ExternalLink } from 'lucide-react';
 import { apiGet } from '../api/client';
 
@@ -67,7 +68,7 @@ export default function QRModal({ device, onClose }) {
                 <div className="text-sm text-red-600">{error}</div>
               ) : (
                 <img
-                  src={`${imgSrc}?t=${Date.now()}`}
+                  src={imgSrc?.startsWith('data:') ? imgSrc : `${imgSrc}?t=${Date.now()}`}
                   alt={`QR Code per ${device.nome}`}
                   className="w-56 h-56 mx-auto rounded-lg border border-slate-200"
                 />
@@ -101,13 +102,14 @@ export default function QRModal({ device, onClose }) {
             </button>
           </div>
 
-          <a
-            href={`/diagnosi/${device.id}`}
+          <Link
+            to={`/diagnosi/${device.id}`}
+            onClick={onClose}
             className="no-print mt-3 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
           >
             Testa link destinazione (/diagnosi/{device.id})
             <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+          </Link>
         </div>
       </div>
     </div>

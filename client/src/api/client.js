@@ -1,9 +1,11 @@
 /**
  * Client HTTP centralizzato per le chiamate REST verso il backend Express.
- * Allega automaticamente l'header Authorization Bearer se presente in localStorage.
+ * - In locale (npm run dev / start): invia tutte le richieste al backend Express + SQLite.
+ * - Su GitHub Pages (VITE_STATIC_DEMO=true): instrada automaticamente sul motore demo browser-side.
  */
 
 const TOKEN_STORAGE_KEY = 'techmate_auth_token';
+export const IS_STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === 'true';
 
 export function getStoredToken() {
   return localStorage.getItem(TOKEN_STORAGE_KEY) || '';
@@ -42,7 +44,13 @@ async function handleResponse(res) {
   return data;
 }
 
+async function runStatic(method, path, body) {
+  const mod = await import('./staticDemoBackend');
+  return mod.handleStaticRequest(method, path, body, getStoredToken());
+}
+
 export async function apiGet(path) {
+  if (IS_STATIC_DEMO) return runStatic('GET', path, null);
   const res = await fetch(path, {
     headers: buildAuthHeaders({ Accept: 'application/json' }),
   });
@@ -50,6 +58,7 @@ export async function apiGet(path) {
 }
 
 export async function apiPost(path, body) {
+  if (IS_STATIC_DEMO) return runStatic('POST', path, body);
   const res = await fetch(path, {
     method: 'POST',
     headers: buildAuthHeaders({
@@ -62,6 +71,7 @@ export async function apiPost(path, body) {
 }
 
 export async function apiPatch(path, body) {
+  if (IS_STATIC_DEMO) return runStatic('PATCH', path, body);
   const res = await fetch(path, {
     method: 'PATCH',
     headers: buildAuthHeaders({
@@ -74,6 +84,7 @@ export async function apiPatch(path, body) {
 }
 
 export async function apiDelete(path) {
+  if (IS_STATIC_DEMO) return runStatic('DELETE', path, null);
   const res = await fetch(path, {
     method: 'DELETE',
     headers: buildAuthHeaders({ Accept: 'application/json' }),
@@ -82,6 +93,7 @@ export async function apiDelete(path) {
 }
 
 export async function apiPostForm(path, formData) {
+  if (IS_STATIC_DEMO) return runStatic('POST', path, formData);
   const res = await fetch(path, {
     method: 'POST',
     headers: buildAuthHeaders(),

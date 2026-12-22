@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
+import { IS_STATIC_DEMO } from './api/client';
 import ErrorBoundary from './components/ErrorBoundary';
 import Layout from './components/Layout';
 import HomePage from './pages/HomePage';
@@ -8,11 +9,14 @@ import LoginPage from './pages/LoginPage';
 import DevicesPage from './pages/DevicesPage';
 import DiagnosisPage from './pages/DiagnosisPage';
 
-// Code-splitting per le viste più pesanti (es. Recharts in Dashboard, Pannello Admin ed Esperto)
-// così la scansione QR mobile di /diagnosi/:deviceId carica istantaneamente anche su 4G
+// Code-splitting per le viste più pesanti (Recharts in Dashboard, Pannello Admin, Guida Admin, Esperto)
 const ExpertPanelPage = lazy(() => import('./pages/ExpertPanelPage'));
 const AdminPanelPage = lazy(() => import('./pages/AdminPanelPage'));
+const AdminGuidePage = lazy(() => import('./pages/AdminGuidePage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+
+// Su GitHub Pages (statico) usa HashRouter così i link QR (#/diagnosi/4) e i refresh non danno mai 404
+const Router = IS_STATIC_DEMO ? HashRouter : BrowserRouter;
 
 function PageLoader() {
   return (
@@ -26,7 +30,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <AppProvider>
-        <BrowserRouter>
+        <Router>
           <Layout>
             <Suspense fallback={<PageLoader />}>
               <Routes>
@@ -36,12 +40,13 @@ export default function App() {
                 <Route path="/diagnosi/:deviceId" element={<DiagnosisPage />} />
                 <Route path="/esperto" element={<ExpertPanelPage />} />
                 <Route path="/admin" element={<AdminPanelPage />} />
+                <Route path="/admin/guida" element={<AdminGuidePage />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Suspense>
           </Layout>
-        </BrowserRouter>
+        </Router>
       </AppProvider>
     </ErrorBoundary>
   );

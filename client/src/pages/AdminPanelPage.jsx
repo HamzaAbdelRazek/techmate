@@ -19,6 +19,7 @@ import {
   RefreshCw,
   MessageSquareWarning,
   X,
+  BookOpen,
 } from 'lucide-react';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPostForm } from '../api/client';
 import { useApp } from '../context/AppContext';
@@ -26,7 +27,7 @@ import QRModal from '../components/QRModal';
 import DatasheetViewerModal from '../components/DatasheetViewerModal';
 
 export default function AdminPanelPage() {
-  const { isAdmin, loginAsDemoRole } = useApp();
+  const { isAdmin } = useApp();
 
   const [activeTab, setActiveTab] = useState('catalogo');
   const [devices, setDevices] = useState([]);
@@ -117,18 +118,11 @@ export default function AdminPanelPage() {
         <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
           <Link
             to="/login"
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm"
-          >
-            Vai al Login Admin
-          </Link>
-          <button
-            type="button"
-            onClick={() => loginAsDemoRole('admin')}
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-sm"
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-sm shadow-sm"
           >
             <ShieldCheck className="w-4 h-4" />
-            Accesso rapido Admin Demo
-          </button>
+            Accedi con credenziali Admin
+          </Link>
         </div>
       </div>
     );
@@ -360,7 +354,14 @@ export default function AdminPanelPage() {
               per la rete LAN e modera le soluzioni Community.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/admin/guida"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white text-violet-800 hover:bg-violet-50 font-bold text-xs sm:text-sm shadow-sm"
+            >
+              <BookOpen className="w-4 h-4" />
+              Guida Tecnica &amp; API
+            </Link>
             <div className="bg-white/10 rounded-xl px-4 py-2 text-center border border-white/15">
               <p className="text-[10px] uppercase tracking-wider text-violet-100">Catalogo Casa</p>
               <p className="text-xl font-extrabold">{domesticCount}</p>
