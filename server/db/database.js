@@ -120,12 +120,29 @@ function initDatabase() {
       FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE
     );
 
+    -- Posta / messaggistica interna tra utenti TechMate
+    CREATE TABLE IF NOT EXISTS internal_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sender_id INTEGER NOT NULL,
+      recipient_id INTEGER NOT NULL,
+      oggetto TEXT NOT NULL,
+      corpo TEXT NOT NULL,
+      device_id INTEGER,
+      letto INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE SET NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_devices_ambito_org ON devices(ambito, organization_id);
     CREATE INDEX IF NOT EXISTS idx_user_devices_user ON user_devices(user_id);
     CREATE INDEX IF NOT EXISTS idx_datasheets_device ON datasheets(device_id);
     CREATE INDEX IF NOT EXISTS idx_solutions_device ON solutions(device_id);
     CREATE INDEX IF NOT EXISTS idx_diagnostics_device ON diagnostics_log(device_id);
     CREATE INDEX IF NOT EXISTS idx_alerts_device_active ON sensor_alerts(device_id, attivo);
+    CREATE INDEX IF NOT EXISTS idx_messages_recipient ON internal_messages(recipient_id, letto);
+    CREATE INDEX IF NOT EXISTS idx_messages_sender ON internal_messages(sender_id);
   `);
 
   // Migrazione sicura per database esistenti senza colonna nickname su user_devices

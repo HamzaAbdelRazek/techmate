@@ -7,6 +7,7 @@ import {
   RefreshCw,
   BarChart3,
   History,
+  Trash2,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -18,7 +19,7 @@ import {
   CartesianGrid,
   Legend,
 } from 'recharts';
-import { apiGet } from '../api/client';
+import { apiDelete, apiGet } from '../api/client';
 import { useApp } from '../context/AppContext';
 
 function formatDuration(seconds) {
@@ -30,7 +31,7 @@ function formatDuration(seconds) {
 }
 
 export default function DashboardPage() {
-  const { ambito, organizationId, organizationName, isAuthenticated, loginAsDemoRole } = useApp();
+  const { ambito, organizationId, organizationName, isAuthenticated, isAdmin, loginAsDemoRole } = useApp();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -61,6 +62,16 @@ export default function DashboardPage() {
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
+
+  async function handleDeleteLog(logId) {
+    if (!window.confirm('Eliminare questo record dallo storico diagnostico?')) return;
+    try {
+      await apiDelete(`/api/dashboard/logs/${logId}`);
+      loadDashboard();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   const chartData = (data?.top_devices || []).map((d) => ({
     name: d.nome.length > 22 ? `${d.nome.slice(0, 22)}…` : d.nome,
@@ -291,6 +302,7 @@ export default function DashboardPage() {
                       <th className="py-3 px-4">Sintomo / Procedura</th>
                       <th className="py-3 px-4">Esito</th>
                       <th className="py-3 px-4">Durata</th>
+                      {isAdmin && <th className="py-3 px-4 text-right">Admin</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -340,6 +352,18 @@ export default function DashboardPage() {
                         <td className="py-3 px-4 text-xs font-mono text-slate-600 whitespace-nowrap">
                           {formatDuration(log.durata_secondi)}
                         </td>
+                        {isAdmin && (
+                          <td className="py-3 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteLog(log.id)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
+                              title="Elimina record (Admin)"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

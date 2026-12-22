@@ -1,5 +1,6 @@
 const express = require('express');
 const { db } = require('../db/database');
+const { requireRole } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
@@ -164,6 +165,20 @@ router.get('/', (req, res) => {
     top_devices: topDevices,
     recent_logs: recentLogs,
   });
+});
+
+/**
+ * DELETE /api/dashboard/logs/:logId — RISERVATO SOLO AD ADMIN
+ * Consente all'Admin di ripulire/eliminare singoli record dallo storico diagnostico.
+ */
+router.delete('/logs/:logId', requireRole('admin'), (req, res) => {
+  const logId = Number(req.params.logId);
+  const existing = db.prepare('SELECT id FROM diagnostics_log WHERE id = ?').get(logId);
+  if (!existing) {
+    return res.status(404).json({ error: 'Record storico non trovato.' });
+  }
+  db.prepare('DELETE FROM diagnostics_log WHERE id = ?').run(logId);
+  res.json({ ok: true, deleted_id: logId });
 });
 
 module.exports = router;

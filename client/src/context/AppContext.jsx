@@ -89,6 +89,7 @@ export function AppProvider({ children }) {
   const [activeAlerts, setActiveAlerts] = useState([]);
   const [sseConnected, setSseConnected] = useState(false);
   const [simulatingAlert, setSimulatingAlert] = useState(false);
+  const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
 
   // Ripristina sessione autenticata dal token salvato (se valido)
   useEffect(() => {
@@ -162,7 +163,31 @@ export function AppProvider({ children }) {
     setStoredToken('');
     setAuthUser(null);
     setActiveAlerts([]);
+    setUnreadMessagesCount(0);
   }, []);
+
+  const refreshUnreadCount = useCallback(async () => {
+    if (!authUser) {
+      setUnreadMessagesCount(0);
+      return;
+    }
+    try {
+      const res = await apiGet('/api/messages/unread-count');
+      setUnreadMessagesCount(Number(res.unread_count) || 0);
+    } catch {
+      // ignore
+    }
+  }, [authUser]);
+
+  useEffect(() => {
+    if (!authUser) {
+      setUnreadMessagesCount(0);
+      return;
+    }
+    refreshUnreadCount();
+    const timer = setInterval(refreshUnreadCount, 12000);
+    return () => clearInterval(timer);
+  }, [authUser, refreshUnreadCount]);
 
   const ruolo = authUser?.ruolo || (ambito === 'aziendale' ? 'operatore' : 'domestico');
   const isAuthenticated = Boolean(authUser);
@@ -330,6 +355,8 @@ export function AppProvider({ children }) {
     activeAlerts,
     sseConnected,
     simulatingAlert,
+    unreadMessagesCount,
+    refreshUnreadCount,
     login,
     registerDomestic,
     loginAsDemoRole,

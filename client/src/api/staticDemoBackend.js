@@ -7,7 +7,7 @@ import QRCode from 'qrcode';
  * feedback loop, Pannello Admin, Pannello Esperto, simulatore PLC, QR Code reali e Dashboard KPI.
  */
 
-const STORAGE_DB_KEY = 'techmate_pages_db_v1';
+const STORAGE_DB_KEY = 'techmate_pages_db_v2';
 
 const CRITICAL_RULES = [
   {
@@ -153,7 +153,7 @@ function enrichSolution(s, score = 0) {
 
 function buildInitialDb() {
   return {
-    nextIds: { users: 5, devices: 9, datasheets: 9, solutions: 24, logs: 9, alerts: 1 },
+    nextIds: { users: 5, devices: 9, datasheets: 9, solutions: 24, logs: 9, alerts: 1, messages: 5 },
     qrBaseUrl:
       typeof window !== 'undefined'
         ? `${window.location.origin}${window.location.pathname.replace(/\/$/, '')}/#`
@@ -249,6 +249,12 @@ function buildInitialDb() {
       { id: 8, device_id: 4, user_id: 2, solution_id: 14, sintomo_segnalato: 'E-EL-09 Anomalia quadro elettrico 400V su inverter pompa', esito: 'inviato_assistenza', note_utente: 'Procedura LOTO applicata e ticket PES/PAV aperto.', durata_secondi: 75, timestamp: '2026-12-21 10:15:00' },
     ],
     sensor_alerts: [],
+    internal_messages: [
+      { id: 1, sender_id: 4, recipient_id: 1, oggetto: 'Benvenuto su TechMate Casa — Catalogo aggiornato!', corpo: 'Ciao Marco, abbiamo appena caricato nel Catalogo Domestico anche Lavastoviglie EcoDish 14, Caldaia EcoHeat 24kW e Forno ThermoChef 70L. Rispondi pure se ti serve aggiungere un altro modello!', device_id: null, letto: 0, created_at: '2026-12-21 09:30:00' },
+      { id: 2, sender_id: 2, recipient_id: 3, oggetto: 'Richiesta verifica procedura flussostato Pompa C-01', corpo: 'Ciao Elena, ho inviato una proposta sul controllo del flussostato magnetico per E-FLOW-02. Riesci a validarla nel Pannello Esperto?', device_id: 4, letto: 0, created_at: '2026-12-21 11:20:00' },
+      { id: 3, sender_id: 3, recipient_id: 2, oggetto: 'Dritta PT100 su Pompa C-01 aggiornata', corpo: 'Ciao Luca, ho pubblicato la procedura validata per lo spurgo testa pompa e serraggio connettore M12 PT100 in caso di allarme E-TEMP-01.', device_id: 4, letto: 0, created_at: '2026-12-21 14:15:00' },
+      { id: 4, sender_id: 1, recipient_id: 4, oggetto: 'Richiesta aggiunta Asciugatrice al catalogo', corpo: 'Salve Admin, sarebbe possibile aggiungere al catalogo TechMate Casa anche una asciugatrice a pompa di calore? Grazie!', device_id: null, letto: 0, created_at: '2026-12-22 08:45:00' },
+    ],
   };
 }
 
@@ -383,6 +389,193 @@ export async function handleStaticRequest(method, fullPath, body, token) {
       user,
       organization: user.organization_id ? { id: user.organization_id, nome: 'Officina & Impianti FVG Demo' } : null,
     };
+  }
+
+  // --- USERS (ADMIN FULL CRUD) ---
+  if (method === 'GET' && pathname === '/api/users') {
+    requireRole('admin');
+    const users = db.users.map((u) => ({
+      id: u.id,
+      nome: u.nome,
+      email: u.email,
+      ruolo: u.ruolo,
+      organization_id: u.organization_id,
+      devices_count: db.user_devices.filter((ud) => ud.user_id === u.id).length,
+      logs_count: db.diagnostics_log.filter((l) => l.user_id === u.id).length,
+    }));
+    return { users };
+  }
+
+  if (method === 'POST' && pathname === '/api/users') {
+    requireRole('admin');
+    const nome = String(body?.nome || '').trim();
+    const email = String(body?.email || '').trim().toLowerCase();
+    const password = String(body?.password || '');
+    const ruolo = body?.ruolo || 'domestico';
+    if (!nome || !email || password.length < 4) fail(400, 'Inserisci nome, email e password (min. 4 caratteri).');
+    if (db.users.some((u) => u.email.toLowerCase() === email)) fail(409, 'Esiste già un utente con questa email.');
+    const org = ruolo === 'operatore' || ruolo === 'esperto' ? body?.organization_id || 'org_fvg_demo' : null;
+    const created = { id: db.nextIds.users++, nome, email, password, ruolo, organization_id: org };
+    db.users.push(created);
+    saveDb(db);
+    return {
+      user: { id: created.id, nome, email, ruolo, organization_id: org, devices_count: 0, logs_count: 0 },
+      message: `Utente "${nome}" (${ruolo}) creato con successo.`,
+    };
+  }
+
+  const userIdMatch = pathname.match(/^\/api\/users\/(\d+)$/);
+  if (userIdMatch && method === 'PATCH') {
+    requireRole('admin');
+    const target = db.users.find((u) => u.id === Number(userIdMatch[1]));
+    if (!target) fail(404, 'Utente non trovato.');
+    const nextRole = body?.ruolo ?? target.ruolo;
+    if (target.ruolo === 'admin' && nextRole !== 'admin' && db.users.filter((u) => u.ruolo === 'admin').length <= 1) {
+      fail(400, "Impossibile declassare l'ultimo Admin attivo.");
+    }
+    target.nome = String(body?.nome ?? target.nome).trim();
+    target.email = String(body?.email ?? target.email).trim().toLowerCase();
+    target.ruolo = nextRole;
+    target.organization_id = nextRole === 'operatore' || nextRole === 'esperto' ? body?.organization_id || 'org_fvg_demo' : null;
+    if (body?.password) target.password = String(body.password);
+    saveDb(db);
+    return { user: { id: target.id, nome: target.nome, email: target.email, ruolo: target.ruolo, organization_id: target.organization_id } };
+  }
+  if (userIdMatch && method === 'DELETE') {
+    requireRole('admin');
+    const id = Number(userIdMatch[1]);
+    if (id === user.id) fail(400, 'Non puoi eliminare il tuo account Admin connesso.');
+    const target = db.users.find((u) => u.id === id);
+    if (!target) fail(404, 'Utente non trovato.');
+    if (target.ruolo === 'admin' && db.users.filter((u) => u.ruolo === 'admin').length <= 1) {
+      fail(400, "Impossibile eliminare l'ultimo Admin.");
+    }
+    db.users = db.users.filter((u) => u.id !== id);
+    db.user_devices = db.user_devices.filter((ud) => ud.user_id !== id);
+    db.internal_messages = (db.internal_messages || []).filter((m) => m.sender_id !== id && m.recipient_id !== id);
+    saveDb(db);
+    return { ok: true, deleted_id: id };
+  }
+
+  // --- INTERNAL MESSAGES (MAIL INTERNA) ---
+  const getAllowedRecipientsStatic = () => {
+    if (user.ruolo === 'admin') return db.users.filter((u) => u.id !== user.id);
+    if (user.ruolo === 'operatore' || user.ruolo === 'esperto') {
+      return db.users.filter((u) => u.id !== user.id && (u.ruolo === 'admin' || u.organization_id === user.organization_id));
+    }
+    return db.users.filter((u) => u.id !== user.id && (u.ruolo === 'admin' || u.ruolo === 'domestico'));
+  };
+
+  if (method === 'GET' && pathname === '/api/messages/recipients') {
+    requireAuth();
+    return {
+      recipients: getAllowedRecipientsStatic().map((u) => ({
+        id: u.id, nome: u.nome, email: u.email, ruolo: u.ruolo, organization_id: u.organization_id,
+      })),
+    };
+  }
+
+  if (method === 'GET' && pathname === '/api/messages/unread-count') {
+    requireAuth();
+    const list = db.internal_messages || [];
+    return { unread_count: list.filter((m) => m.recipient_id === user.id && !m.letto).length };
+  }
+
+  if (method === 'GET' && pathname === '/api/messages') {
+    requireAuth();
+    const box = params.get('box') || 'inbox';
+    if (box === 'all' && user.ruolo !== 'admin') fail(403, 'Solo Admin può vedere tutte le mail.');
+    const list = (db.internal_messages || [])
+      .filter((m) => (box === 'all' ? true : box === 'sent' ? m.sender_id === user.id : m.recipient_id === user.id))
+      .map((m) => {
+        const s = db.users.find((x) => x.id === m.sender_id);
+        const r = db.users.find((x) => x.id === m.recipient_id);
+        const d = m.device_id ? db.devices.find((x) => x.id === m.device_id) : null;
+        return {
+          ...m,
+          letto: Boolean(m.letto),
+          sender_nome: s?.nome || 'Utente',
+          sender_email: s?.email || '-',
+          sender_ruolo: s?.ruolo || 'domestico',
+          recipient_nome: r?.nome || 'Utente',
+          recipient_email: r?.email || '-',
+          recipient_ruolo: r?.ruolo || 'domestico',
+          device_nome: d?.nome || null,
+        };
+      })
+      .reverse();
+    const unread_count = (db.internal_messages || []).filter((m) => m.recipient_id === user.id && !m.letto).length;
+    return { messages: list, unread_count };
+  }
+
+  if (method === 'POST' && pathname === '/api/messages') {
+    requireAuth();
+    db.internal_messages = db.internal_messages || [];
+    const oggetto = String(body?.oggetto || '').trim();
+    const corpo = String(body?.corpo || '').trim();
+    const device_id = body?.device_id ? Number(body.device_id) : null;
+    if (!oggetto || !corpo) fail(400, 'Inserisci oggetto e messaggio.');
+
+    if (body?.broadcast_role) {
+      requireRole('admin');
+      const targets =
+        body.broadcast_role === 'all'
+          ? db.users.filter((u) => u.id !== user.id)
+          : db.users.filter((u) => u.id !== user.id && u.ruolo === body.broadcast_role);
+      for (const t of targets) {
+        db.internal_messages.push({
+          id: db.nextIds.messages++,
+          sender_id: user.id,
+          recipient_id: t.id,
+          oggetto,
+          corpo,
+          device_id,
+          letto: 0,
+          created_at: formatNow(),
+        });
+      }
+      saveDb(db);
+      return { ok: true, sent_count: targets.length, message: `Broadcast inviato a ${targets.length} utenti.` };
+    }
+
+    const recId = Number(body?.recipient_id);
+    const allowedIds = new Set(getAllowedRecipientsStatic().map((u) => u.id));
+    if (!allowedIds.has(recId)) fail(403, 'Destinatario non consentito.');
+    const mail = {
+      id: db.nextIds.messages++,
+      sender_id: user.id,
+      recipient_id: recId,
+      oggetto,
+      corpo,
+      device_id,
+      letto: 0,
+      created_at: formatNow(),
+    };
+    db.internal_messages.push(mail);
+    saveDb(db);
+    return { ok: true, mail };
+  }
+
+  const msgReadMatch = pathname.match(/^\/api\/messages\/(\d+)\/read$/);
+  if (msgReadMatch && method === 'PATCH') {
+    requireAuth();
+    const m = (db.internal_messages || []).find((x) => x.id === Number(msgReadMatch[1]));
+    if (!m) fail(404, 'Messaggio non trovato.');
+    if (user.ruolo !== 'admin' && m.recipient_id !== user.id) fail(403, 'Non autorizzato.');
+    m.letto = 1;
+    saveDb(db);
+    return { ok: true };
+  }
+
+  const msgDelMatch = pathname.match(/^\/api\/messages\/(\d+)$/);
+  if (msgDelMatch && method === 'DELETE') {
+    requireAuth();
+    const m = (db.internal_messages || []).find((x) => x.id === Number(msgDelMatch[1]));
+    if (!m) fail(404, 'Messaggio non trovato.');
+    if (user.ruolo !== 'admin' && m.sender_id !== user.id && m.recipient_id !== user.id) fail(403, 'Non autorizzato.');
+    db.internal_messages = db.internal_messages.filter((x) => x.id !== m.id);
+    saveDb(db);
+    return { ok: true };
   }
 
   // --- DEVICES ---
@@ -939,6 +1132,22 @@ export async function handleStaticRequest(method, fullPath, body, token) {
       top_devices,
       recent_logs,
     };
+  }
+
+  const dsDelMatch = pathname.match(/^\/api\/devices\/(\d+)\/datasheets\/(\d+)$/);
+  if (dsDelMatch && method === 'DELETE') {
+    requireRole('admin');
+    db.datasheets = db.datasheets.filter((ds) => !(ds.id === Number(dsDelMatch[2]) && ds.device_id === Number(dsDelMatch[1])));
+    saveDb(db);
+    return { ok: true };
+  }
+
+  const logDelMatch = pathname.match(/^\/api\/dashboard\/logs\/(\d+)$/);
+  if (logDelMatch && method === 'DELETE') {
+    requireRole('admin');
+    db.diagnostics_log = db.diagnostics_log.filter((l) => l.id !== Number(logDelMatch[1]));
+    saveDb(db);
+    return { ok: true };
   }
 
   fail(404, `Endpoint non trovato (${method} ${pathname}).`);

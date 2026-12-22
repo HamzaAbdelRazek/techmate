@@ -325,7 +325,94 @@ async function main() {
     assert.ok(corpDash.data.kpi.risolti_senza_assistenza >= 4);
     console.log('✅ 5. Endpoint IoT POST /api/alert + SSE autenticato + Dashboard Azienda verificati');
 
-    console.log('\n🎉 SUITE E2E TECHMATE SUPERATA COMPLETAMENTE (5/5 GRUPPI)!');
+    // 7. Super-Admin Gestione Utenti (Crea/Modifica/Password/Elimina) + Posta Interna & Broadcast
+    assert.equal(
+      (
+        await reqJson('/api/users', {
+          method: 'POST',
+          headers: { ...casaH, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nome: 'Hack', email: 'hack@test.it', password: '1234', ruolo: 'admin' }),
+        })
+      ).status,
+      403,
+      'Solo Admin può creare utenti'
+    );
+
+    const createdUserRes = await reqJson('/api/users', {
+      method: 'POST',
+      headers: { ...adminH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nome: 'Andrea Verdi',
+        email: 'andrea.verdi@officinafvg.demo',
+        password: 'init123',
+        ruolo: 'operatore',
+        organization_id: 'org_fvg_demo',
+      }),
+    });
+    assert.equal(createdUserRes.status, 201);
+    const newUid = createdUserRes.data.user.id;
+
+    // Admin promuove Andrea ad Esperto e cambia password
+    const editedUserRes = await reqJson(`/api/users/${newUid}`, {
+      method: 'PATCH',
+      headers: { ...adminH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ruolo: 'esperto', password: 'newpass123' }),
+    });
+    assert.equal(editedUserRes.status, 200);
+    assert.equal(editedUserRes.data.user.ruolo, 'esperto');
+    const newUserLogin = await login('andrea.verdi@officinafvg.demo', 'newpass123');
+    assert.equal(newUserLogin.user.ruolo, 'esperto');
+
+    // Admin non può auto-eliminarsi -> 400
+    assert.equal((await reqJson(`/api/users/${adminAuth.user.id}`, { method: 'DELETE', headers: adminH })).status, 400);
+
+    // Mail interna: Domestico NON può scrivere a Operatore aziendale (403), MA può scrivere ad Admin (201)
+    assert.equal(
+      (
+        await reqJson('/api/messages', {
+          method: 'POST',
+          headers: { ...casaH, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ recipient_id: opAuth.user.id, oggetto: 'Test', corpo: 'Bloccato' }),
+        })
+      ).status,
+      403
+    );
+
+    const casaToAdmin = await reqJson('/api/messages', {
+      method: 'POST',
+      headers: { ...casaH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipient_id: adminAuth.user.id, oggetto: 'Nuovo modello', corpo: 'Potete aggiungere un microonde?' }),
+    });
+    assert.equal(casaToAdmin.status, 201);
+
+    // Operatore scrive ad Esperto con dispositivo collegato -> Esperto legge e segna come letta
+    const opToExp = await reqJson('/api/messages', {
+      method: 'POST',
+      headers: { ...opH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipient_id: expAuth.user.id, oggetto: 'Pompa C-01 turno', corpo: 'Controllo ok', device_id: 4 }),
+    });
+    assert.equal(opToExp.status, 201);
+    const mailId = opToExp.data.mail.id;
+
+    assert.equal((await reqJson(`/api/messages/${mailId}/read`, { method: 'PATCH', headers: expH })).status, 200);
+
+    // Admin invia Broadcast a tutti, vede box=all e elimina il nuovo utente
+    const bcast = await reqJson('/api/messages', {
+      method: 'POST',
+      headers: { ...adminH, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ broadcast_role: 'all', oggetto: 'Avviso Manutenzione', corpo: 'Aggiornamento completato.' }),
+    });
+    assert.equal(bcast.status, 201);
+    assert.ok(bcast.data.sent_count >= 4);
+
+    const allMails = await reqJson('/api/messages?box=all', { headers: adminH });
+    assert.equal(allMails.status, 200);
+    assert.ok(allMails.data.messages.length >= 6);
+
+    assert.equal((await reqJson(`/api/users/${newUid}`, { method: 'DELETE', headers: adminH })).status, 200);
+    console.log('✅ 6. Super-Admin Utenti (Crea/Modifica/Elimina) + Mail Interna & Broadcast verificati');
+
+    console.log('\n🎉 SUITE E2E TECHMATE SUPERATA COMPLETAMENTE (6/6 GRUPPI)!');
   } finally {
     serverProc.kill();
     await new Promise((r) => setTimeout(r, 400));

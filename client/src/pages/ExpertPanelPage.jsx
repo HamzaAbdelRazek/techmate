@@ -20,6 +20,7 @@ export default function ExpertPanelPage() {
   const {
     ambito,
     ruolo,
+    isAdmin,
     organizationId,
     organizationName,
     currentUser,
@@ -49,7 +50,7 @@ export default function ExpertPanelPage() {
   const [dsPdf, setDsPdf] = useState(null);
   const [savingDs, setSavingDs] = useState(false);
 
-  const hasAccess = ambito === 'aziendale' && (ruolo === 'esperto' || ruolo === 'admin');
+  const hasAccess = isAdmin || (ambito === 'aziendale' && ruolo === 'esperto');
 
   const loadData = useCallback(async () => {
     if (!hasAccess) return;

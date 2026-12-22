@@ -14,6 +14,7 @@ const ExpertPanelPage = lazy(() => import('./pages/ExpertPanelPage'));
 const AdminPanelPage = lazy(() => import('./pages/AdminPanelPage'));
 const AdminGuidePage = lazy(() => import('./pages/AdminGuidePage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const MessagesPage = lazy(() => import('./pages/MessagesPage'));
 
 // Su GitHub Pages (statico) usa HashRouter così i link QR (#/diagnosi/4) e i refresh non danno mai 404
 const Router = IS_STATIC_DEMO ? HashRouter : BrowserRouter;
@@ -41,6 +42,7 @@ export default function App() {
                 <Route path="/esperto" element={<ExpertPanelPage />} />
                 <Route path="/admin" element={<AdminPanelPage />} />
                 <Route path="/admin/guida" element={<AdminGuidePage />} />
+                <Route path="/messaggi" element={<MessagesPage />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>

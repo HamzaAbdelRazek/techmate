@@ -15,22 +15,32 @@ import {
   AlertCircle,
   Lock,
   Users,
+  UserPlus,
   Pencil,
   RefreshCw,
   MessageSquareWarning,
   X,
   BookOpen,
+  Mail,
 } from 'lucide-react';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPostForm } from '../api/client';
 import { useApp } from '../context/AppContext';
 import QRModal from '../components/QRModal';
 import DatasheetViewerModal from '../components/DatasheetViewerModal';
 
-export default function AdminPanelPage() {
-  const { isAdmin } = useApp();
+const ROLE_BADGES = {
+  admin: 'bg-violet-100 text-violet-800 border border-violet-300',
+  esperto: 'bg-indigo-100 text-indigo-800 border border-indigo-200',
+  operatore: 'bg-blue-100 text-blue-800 border border-blue-200',
+  domestico: 'bg-emerald-100 text-emerald-800 border border-emerald-200',
+};
 
-  const [activeTab, setActiveTab] = useState('catalogo');
+export default function AdminPanelPage() {
+  const { isAdmin, currentUser } = useApp();
+
+  const [activeTab, setActiveTab] = useState('utenti');
   const [devices, setDevices] = useState([]);
+  const [users, setUsers] = useState([]);
   const [communitySolutions, setCommunitySolutions] = useState([]);
   const [filterAmbito, setFilterAmbito] = useState('tutti');
   const [loading, setLoading] = useState(true);
@@ -38,6 +48,16 @@ export default function AdminPanelPage() {
 
   const [qrDevice, setQrDevice] = useState(null);
   const [datasheetModal, setDatasheetModal] = useState(null);
+
+  // Gestione Utenti (Crea + Modifica)
+  const [uNome, setUNome] = useState('');
+  const [uEmail, setUEmail] = useState('');
+  const [uPassword, setUPassword] = useState('');
+  const [uRuolo, setURuolo] = useState('domestico');
+  const [uOrg, setUOrg] = useState('org_fvg_demo');
+  const [savingUser, setSavingUser] = useState(false);
+  const [editingUser, setEditingUser] = useState(null);
+  const [savingEditUser, setSavingEditUser] = useState(false);
 
   // Rigenerazione QR per URL LAN / produzione
   const [qrBaseUrl, setQrBaseUrl] = useState(() =>
@@ -79,13 +99,15 @@ export default function AdminPanelPage() {
     if (!isAdmin) return;
     setLoading(true);
     try {
-      const [devRes, commRes] = await Promise.all([
+      const [devRes, commRes, usersRes] = await Promise.all([
         apiGet('/api/devices?ambito=all'),
         apiGet('/api/solutions?scope=all&origine=community'),
+        apiGet('/api/users'),
       ]);
       const list = devRes.devices || [];
       setDevices(list);
       setCommunitySolutions(commRes.solutions || []);
+      setUsers(usersRes.users || []);
       if (list.length > 0) {
         setDsDeviceId((prev) => prev || String(list[0].id));
         setSolDeviceId((prev) => prev || String(list[0].id));
@@ -111,9 +133,9 @@ export default function AdminPanelPage() {
           Area riservata all&apos;Amministratore TechMate
         </h1>
         <p className="text-sm text-slate-600">
-          Solo l&apos;account <strong>Admin</strong> può aggiungere o modificare dispositivi nel
-          catalogo ufficiale (Domestico e Aziendale), caricare datasheet, rigenerare i QR Code per
-          la rete LAN e moderare le soluzioni Community.
+          Solo l&apos;account <strong>Admin</strong> ha pieni poteri sulla piattaforma: creazione e
+          gestione utenti, catalogo dispositivi, datasheet, procedure ufficiali, moderazione e guida
+          tecnica riservata.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
           <Link
@@ -128,6 +150,91 @@ export default function AdminPanelPage() {
     );
   }
 
+  // --- GESTIONE UTENTI (CREATE / UPDATE / DELETE) ---
+  async function handleCreateUser(e) {
+    e.preventDefault();
+    setBanner({ type: '', text: '' });
+    if (!uNome.trim() || !uEmail.trim() || uPassword.length < 4) {
+      setBanner({
+        type: 'error',
+        text: 'Inserisci nome, email valida e password di almeno 4 caratteri.',
+      });
+      return;
+    }
+
+    setSavingUser(true);
+    try {
+      const res = await apiPost('/api/users', {
+        nome: uNome.trim(),
+        email: uEmail.trim(),
+        password: uPassword,
+        ruolo: uRuolo,
+        organization_id: uRuolo === 'operatore' || uRuolo === 'esperto' ? uOrg.trim() : null,
+      });
+      setUNome('');
+      setUEmail('');
+      setUPassword('');
+      setURuolo('domestico');
+      setBanner({ type: 'success', text: `✅ ${res.message}` });
+      loadAllData();
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message });
+    } finally {
+      setSavingUser(false);
+    }
+  }
+
+  async function handleSaveEditUser(e) {
+    e.preventDefault();
+    if (!editingUser) return;
+    setSavingEditUser(true);
+    setBanner({ type: '', text: '' });
+    try {
+      const payload = {
+        nome: editingUser.nome,
+        email: editingUser.email,
+        ruolo: editingUser.ruolo,
+        organization_id:
+          editingUser.ruolo === 'operatore' || editingUser.ruolo === 'esperto'
+            ? editingUser.organization_id || 'org_fvg_demo'
+            : null,
+      };
+      if (editingUser.newPassword?.trim()) {
+        payload.password = editingUser.newPassword.trim();
+      }
+      const res = await apiPatch(`/api/users/${editingUser.id}`, payload);
+      setEditingUser(null);
+      setBanner({
+        type: 'success',
+        text: `✅ Utente "${res.user.nome}" aggiornato (ruolo: ${res.user.ruolo}).`,
+      });
+      loadAllData();
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message });
+    } finally {
+      setSavingEditUser(false);
+    }
+  }
+
+  async function handleDeleteUser(u) {
+    if (
+      !window.confirm(
+        `Vuoi cancellare definitivamente l'utente "${u.nome}" (${u.email})? Verranno rimosse anche le sue associazioni dispositivi e mail.`
+      )
+    ) {
+      return;
+    }
+    setBanner({ type: '', text: '' });
+    try {
+      await apiDelete(`/api/users/${u.id}`);
+      setBanner({ type: 'success', text: `Utente "${u.nome}" eliminato.` });
+      loadAllData();
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message });
+    }
+  }
+
+  // --- GESTIONE DISPOSITIVI / QR / DATASHEET / PROCEDURE ---
   async function handleRegenerateQrs(e) {
     e.preventDefault();
     setBanner({ type: '', text: '' });
@@ -202,11 +309,7 @@ export default function AdminPanelPage() {
       setPdfFile(null);
       setBanner({
         type: 'success',
-        text: `✅ Dispositivo "${res.device.nome}" aggiunto al catalogo ${
-          ambitoTarget === 'domestico'
-            ? 'Domestico (ora selezionabile dagli utenti Casa!)'
-            : 'Aziendale'
-        } con QR Code generato.`,
+        text: `✅ Dispositivo "${res.device.nome}" aggiunto al catalogo con QR Code generato.`,
       });
       await loadAllData();
       setActiveTab('catalogo');
@@ -338,20 +441,20 @@ export default function AdminPanelPage() {
 
   return (
     <div className="space-y-5">
-      {/* Header Pannello Admin */}
+      {/* Header Super-Admin */}
       <div className="bg-gradient-to-r from-violet-700 to-indigo-700 text-white rounded-2xl p-5 sm:p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider bg-white/15 px-2.5 py-1 rounded-full">
               <ShieldCheck className="w-3.5 h-3.5" />
-              Amministrazione Piattaforma TechMate
+              Super-Admin TechMate • Autorizzazioni Complete
             </span>
             <h1 className="text-2xl font-extrabold mt-2">
-              Pannello Admin — Gestione Catalogo &amp; Datasheet
+              Pannello Admin — Utenti, Catalogo &amp; Controllo Totale
             </h1>
             <p className="text-sm text-violet-100 mt-0.5">
-              Aggiungi o modifica modelli nel Catalogo, allega PDF ufficiali, rigenera i QR Code
-              per la rete LAN e modera le soluzioni Community.
+              Crea/modifica/elimina utenti di ogni ruolo, gestisci dispositivi, datasheet, procedure,
+              mail broadcast, log diagnostici e documentazione tecnica.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -362,17 +465,17 @@ export default function AdminPanelPage() {
               <BookOpen className="w-4 h-4" />
               Guida Tecnica &amp; API
             </Link>
-            <div className="bg-white/10 rounded-xl px-4 py-2 text-center border border-white/15">
-              <p className="text-[10px] uppercase tracking-wider text-violet-100">Catalogo Casa</p>
+            <div className="bg-white/10 rounded-xl px-3.5 py-2 text-center border border-white/15">
+              <p className="text-[10px] uppercase tracking-wider text-violet-100">Utenti</p>
+              <p className="text-xl font-extrabold">{users.length}</p>
+            </div>
+            <div className="bg-white/10 rounded-xl px-3.5 py-2 text-center border border-white/15">
+              <p className="text-[10px] uppercase tracking-wider text-violet-100">Casa</p>
               <p className="text-xl font-extrabold">{domesticCount}</p>
             </div>
-            <div className="bg-white/10 rounded-xl px-4 py-2 text-center border border-white/15">
+            <div className="bg-white/10 rounded-xl px-3.5 py-2 text-center border border-white/15">
               <p className="text-[10px] uppercase tracking-wider text-violet-100">Azienda</p>
               <p className="text-xl font-extrabold">{corpCount}</p>
-            </div>
-            <div className="bg-white/10 rounded-xl px-4 py-2 text-center border border-white/15">
-              <p className="text-[10px] uppercase tracking-wider text-violet-100">Community</p>
-              <p className="text-xl font-extrabold">{communitySolutions.length}</p>
             </div>
           </div>
         </div>
@@ -395,13 +498,14 @@ export default function AdminPanelPage() {
         </div>
       )}
 
-      {/* Tabs Admin */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2">
+      {/* Tabs Admin (6 sezioni complete) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
         {[
+          { id: 'utenti', label: `Utenti (${users.length})`, icon: Users },
           { id: 'catalogo', label: 'Catalogo', icon: Package },
-          { id: 'nuovo', label: '+ Nuovo Dispositivo', icon: PlusCircle },
-          { id: 'datasheet', label: 'Carica Datasheet', icon: FileUp },
-          { id: 'procedura', label: 'Procedura Ufficiale', icon: BookOpenCheck },
+          { id: 'nuovo', label: '+ Dispositivo', icon: PlusCircle },
+          { id: 'datasheet', label: 'Datasheet', icon: FileUp },
+          { id: 'procedura', label: 'Procedure', icon: BookOpenCheck },
           {
             id: 'community',
             label: `Community (${communitySolutions.length})`,
@@ -415,7 +519,7 @@ export default function AdminPanelPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl text-xs sm:text-sm font-bold border transition-all ${
+              className={`flex items-center justify-center gap-1.5 py-3 px-2.5 rounded-xl text-xs font-bold border transition-all ${
                 active
                   ? 'bg-violet-600 text-white border-violet-600 shadow-sm'
                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -428,10 +532,188 @@ export default function AdminPanelPage() {
         })}
       </div>
 
+      {/* TAB 0: GESTIONE UTENTI (CREA / MODIFICA RUOLO & PASSWORD / ELIMINA) */}
+      {activeTab === 'utenti' && (
+        <div className="space-y-5">
+          {/* Form Crea Nuovo Utente */}
+          <form
+            onSubmit={handleCreateUser}
+            className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4"
+          >
+            <div className="flex items-center gap-2">
+              <UserPlus className="w-5 h-5 text-violet-600" />
+              <h2 className="font-extrabold text-base sm:text-lg text-slate-900">
+                Crea nuovo utente (qualsiasi ruolo)
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Nome e Cognome *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={uNome}
+                  onChange={(e) => setUNome(e.target.value)}
+                  placeholder="es. Andrea Verdi"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Email *</label>
+                <input
+                  type="email"
+                  required
+                  value={uEmail}
+                  onChange={(e) => setUEmail(e.target.value)}
+                  placeholder="es. andrea.verdi@azienda.it"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Password (min. 4 caratteri) *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={4}
+                  value={uPassword}
+                  onChange={(e) => setUPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Ruolo *</label>
+                <select
+                  value={uRuolo}
+                  onChange={(e) => setURuolo(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  <option value="domestico">🏠 Utente Domestico (Casa)</option>
+                  <option value="operatore">👷 Operatore Aziendale</option>
+                  <option value="esperto">🎓 Esperto Aziendale</option>
+                  <option value="admin">🛡️ Admin Piattaforma (Pieni Poteri)</option>
+                </select>
+              </div>
+
+              {(uRuolo === 'operatore' || uRuolo === 'esperto') && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    ID Organizzazione Aziendale
+                  </label>
+                  <input
+                    type="text"
+                    value={uOrg}
+                    onChange={(e) => setUOrg(e.target.value)}
+                    placeholder="org_fvg_demo"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono"
+                  />
+                </div>
+              )}
+
+              <div className="flex items-end">
+                <button
+                  type="submit"
+                  disabled={savingUser}
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-sm shadow-xs disabled:opacity-60"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  {savingUser ? 'Creazione...' : 'Crea Utente'}
+                </button>
+              </div>
+            </div>
+          </form>
+
+          {/* Elenco Utenti Registrati */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h2 className="font-extrabold text-base text-slate-900">
+                Utenti registrati nella piattaforma ({users.length})
+              </h2>
+            </div>
+
+            {loading ? (
+              <p className="p-6 text-sm text-slate-500">Caricamento utenti...</p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {users.map((u) => {
+                  const isSelf = currentUser?.id === u.id;
+                  return (
+                    <div
+                      key={u.id}
+                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-slate-900">{u.nome}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${
+                              ROLE_BADGES[u.ruolo] || 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
+                            {u.ruolo}
+                          </span>
+                          {isSelf && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-900 text-white">
+                              TU
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 font-mono mt-0.5">
+                          {u.email}
+                          {u.organization_id && ` • Org: ${u.organization_id}`} •{' '}
+                          {u.logs_count || 0} interventi
+                          {u.ruolo === 'domestico' && ` • ${u.devices_count || 0} dispositivi`}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                        {!isSelf && (
+                          <Link
+                            to={`/messaggi?to=${u.id}`}
+                            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs font-semibold text-blue-700"
+                          >
+                            <Mail className="w-3.5 h-3.5" />
+                            Mail
+                          </Link>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setEditingUser({ ...u, newPassword: '' })}
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          Modifica
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isSelf}
+                          onClick={() => handleDeleteUser(u)}
+                          className="p-2 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                          title={isSelf ? 'Non puoi eliminare il tuo account' : 'Elimina utente'}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* TAB 1: Catalogo Completo + Rigenerazione QR LAN */}
       {activeTab === 'catalogo' && (
         <div className="space-y-4">
-          {/* Strumento rapido Rigenera QR Code (per fiera / rete LAN Wi-Fi) */}
           <form
             onSubmit={handleRegenerateQrs}
             className="bg-white rounded-2xl border border-violet-200 p-4 flex flex-col md:flex-row md:items-center gap-3 justify-between shadow-xs"
@@ -570,7 +852,7 @@ export default function AdminPanelPage() {
         </div>
       )}
 
-      {/* TAB 2: Aggiungi Nuovo Dispositivo (Admin Only) */}
+      {/* TAB 2: Aggiungi Nuovo Dispositivo */}
       {activeTab === 'nuovo' && (
         <form
           onSubmit={handleCreateDevice}
@@ -594,7 +876,7 @@ export default function AdminPanelPage() {
               <select
                 value={ambitoTarget}
                 onChange={(e) => setAmbitoTarget(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-violet-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
               >
                 <option value="domestico">🏠 Catalogo Domestico (TechMate Casa)</option>
                 <option value="aziendale">🏭 Macchinario Aziendale (Officina FVG Demo)</option>
@@ -602,16 +884,13 @@ export default function AdminPanelPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Categoria *
-              </label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Categoria *</label>
               <input
                 type="text"
                 required
                 value={categoria}
                 onChange={(e) => setCategoria(e.target.value)}
-                placeholder="es. Elettrodomestici Cucina, Climatizzazione, Impianti"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
               />
             </div>
 
@@ -625,7 +904,7 @@ export default function AdminPanelPage() {
                 value={nome}
                 onChange={(e) => setNome(e.target.value)}
                 placeholder="es. Asciugatrice DrySmart HeatPump 9kg"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
               />
             </div>
 
@@ -636,8 +915,7 @@ export default function AdminPanelPage() {
                 required
                 value={marca}
                 onChange={(e) => setMarca(e.target.value)}
-                placeholder="es. DrySmart"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
               />
             </div>
 
@@ -648,22 +926,21 @@ export default function AdminPanelPage() {
                 required
                 value={modello}
                 onChange={(e) => setModello(e.target.value)}
-                placeholder="es. DS-900HP"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
               />
             </div>
           </div>
 
           <div className="pt-3 border-t border-slate-200 space-y-3">
             <p className="text-xs font-bold uppercase tracking-wide text-slate-700">
-              Datasheet Ufficiale (caricabile solo da Admin / Esperto)
+              Datasheet Ufficiale (opzionale)
             </p>
             <input
               type="text"
               value={docTitle}
               onChange={(e) => setDocTitle(e.target.value)}
-              placeholder="Titolo datasheet (es. Manuale Ufficiale & Codici Errore Rev. 1)"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+              placeholder="Titolo datasheet"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
             />
             <label className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 border-dashed border-slate-300 hover:border-violet-400 bg-slate-50 cursor-pointer text-sm text-slate-600">
               <Upload className="w-4 h-4 text-violet-600" />
@@ -683,8 +960,8 @@ export default function AdminPanelPage() {
               rows={4}
               value={docText}
               onChange={(e) => setDocText(e.target.value)}
-              placeholder="Testo estratto / guida all'uso / manutenzione / codici errore ufficiali..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+              placeholder="Testo estratto / guida all'uso / codici errore..."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
             />
           </div>
 
@@ -694,12 +971,12 @@ export default function AdminPanelPage() {
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-sm shadow-sm disabled:opacity-60"
           >
             <PlusCircle className="w-4 h-4" />
-            {savingDevice ? 'Salvataggio e generazione QR...' : 'Salva dispositivo nel Catalogo + QR'}
+            {savingDevice ? 'Salvataggio...' : 'Salva dispositivo nel Catalogo + QR'}
           </button>
         </form>
       )}
 
-      {/* TAB 3: Carica Datasheet su Dispositivo Esistente */}
+      {/* TAB 3: Carica Datasheet */}
       {activeTab === 'datasheet' && (
         <form
           onSubmit={handleUploadDatasheet}
@@ -824,7 +1101,6 @@ export default function AdminPanelPage() {
                 required
                 value={solSymptom}
                 onChange={(e) => setSolSymptom(e.target.value)}
-                placeholder="es. Filtro condensatore pieno / Errore E50"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
               />
             </div>
@@ -838,7 +1114,6 @@ export default function AdminPanelPage() {
                 required
                 value={solTitle}
                 onChange={(e) => setSolTitle(e.target.value)}
-                placeholder="es. Pulizia filtro lanugine e svuotamento vaschetta"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
               />
             </div>
@@ -896,15 +1171,9 @@ export default function AdminPanelPage() {
       {/* TAB 5: Moderazione Soluzioni Community */}
       {activeTab === 'community' && (
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
-          <div>
-            <h2 className="font-extrabold text-lg text-slate-900">
-              Moderazione Soluzioni Community ({communitySolutions.length})
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Controlla le soluzioni condivise dagli utenti in TechMate Casa e rimuovi eventuali
-              voci imprecise o con basso tasso di successo.
-            </p>
-          </div>
+          <h2 className="font-extrabold text-lg text-slate-900">
+            Moderazione Soluzioni Community ({communitySolutions.length})
+          </h2>
 
           {communitySolutions.length === 0 ? (
             <p className="text-sm text-slate-500 text-center py-8">
@@ -928,7 +1197,6 @@ export default function AdminPanelPage() {
                         </span>
                         <span className="text-xs font-mono font-bold text-amber-800">
                           {sol.success_count}✅ / {sol.fail_count}❌
-                          {sol.success_percent !== null && ` (${sol.success_percent}%)`}
                         </span>
                       </div>
                       <h3 className="font-bold text-slate-900 mt-1">{sol.titolo_breve}</h3>
@@ -957,6 +1225,102 @@ export default function AdminPanelPage() {
         </div>
       )}
 
+      {/* Modale Modifica Utente */}
+      {editingUser && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-slate-900">Modifica Utente #{editingUser.id}</h3>
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditUser} className="p-5 space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Nome *</label>
+                <input
+                  type="text"
+                  required
+                  value={editingUser.nome}
+                  onChange={(e) => setEditingUser((p) => ({ ...p, nome: e.target.value }))}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Email *</label>
+                <input
+                  type="email"
+                  required
+                  value={editingUser.email}
+                  onChange={(e) => setEditingUser((p) => ({ ...p, email: e.target.value }))}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Ruolo *</label>
+                <select
+                  value={editingUser.ruolo}
+                  onChange={(e) => setEditingUser((p) => ({ ...p, ruolo: e.target.value }))}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  <option value="domestico">🏠 Utente Domestico</option>
+                  <option value="operatore">👷 Operatore Aziendale</option>
+                  <option value="esperto">🎓 Esperto Aziendale</option>
+                  <option value="admin">🛡️ Admin Piattaforma</option>
+                </select>
+              </div>
+              {(editingUser.ruolo === 'operatore' || editingUser.ruolo === 'esperto') && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Organizzazione ID
+                  </label>
+                  <input
+                    type="text"
+                    value={editingUser.organization_id || 'org_fvg_demo'}
+                    onChange={(e) =>
+                      setEditingUser((p) => ({ ...p, organization_id: e.target.value }))
+                    }
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono"
+                  />
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Nuova Password (lascia vuoto per non cambiare)
+                </label>
+                <input
+                  type="password"
+                  value={editingUser.newPassword || ''}
+                  onChange={(e) => setEditingUser((p) => ({ ...p, newPassword: e.target.value }))}
+                  placeholder="••••••••"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700"
+                >
+                  Annulla
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEditUser}
+                  className="px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold disabled:opacity-60"
+                >
+                  {savingEditUser ? 'Salvataggio...' : 'Salva Utente'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Modale Modifica Dispositivo */}
       {editingDevice && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -980,9 +1344,7 @@ export default function AdminPanelPage() {
                   type="text"
                   required
                   value={editingDevice.nome}
-                  onChange={(e) =>
-                    setEditingDevice((prev) => ({ ...prev, nome: e.target.value }))
-                  }
+                  onChange={(e) => setEditingDevice((p) => ({ ...p, nome: e.target.value }))}
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
                 />
               </div>
@@ -993,9 +1355,7 @@ export default function AdminPanelPage() {
                     type="text"
                     required
                     value={editingDevice.marca}
-                    onChange={(e) =>
-                      setEditingDevice((prev) => ({ ...prev, marca: e.target.value }))
-                    }
+                    onChange={(e) => setEditingDevice((p) => ({ ...p, marca: e.target.value }))}
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
                   />
                 </div>
@@ -1007,9 +1367,7 @@ export default function AdminPanelPage() {
                     type="text"
                     required
                     value={editingDevice.modello}
-                    onChange={(e) =>
-                      setEditingDevice((prev) => ({ ...prev, modello: e.target.value }))
-                    }
+                    onChange={(e) => setEditingDevice((p) => ({ ...p, modello: e.target.value }))}
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
                   />
                 </div>
@@ -1022,9 +1380,7 @@ export default function AdminPanelPage() {
                   type="text"
                   required
                   value={editingDevice.categoria}
-                  onChange={(e) =>
-                    setEditingDevice((prev) => ({ ...prev, categoria: e.target.value }))
-                  }
+                  onChange={(e) => setEditingDevice((p) => ({ ...p, categoria: e.target.value }))}
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
                 />
               </div>
@@ -1055,6 +1411,7 @@ export default function AdminPanelPage() {
           device={datasheetModal.device}
           datasheets={datasheetModal.datasheets}
           onClose={() => setDatasheetModal(null)}
+          onChanged={loadAllData}
         />
       )}
     </div>

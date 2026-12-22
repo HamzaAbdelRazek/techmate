@@ -608,4 +608,22 @@ router.post(
   }
 );
 
+/**
+ * DELETE /api/devices/:deviceId/datasheets/:dsId — RISERVATO SOLO AD ADMIN
+ * Consente all'Admin di eliminare un datasheet (e il relativo PDF fisico).
+ */
+router.delete('/:deviceId/datasheets/:dsId', requireRole('admin'), (req, res) => {
+  const deviceId = Number(req.params.deviceId);
+  const dsId = Number(req.params.dsId);
+  const existing = db
+    .prepare('SELECT id, file_pdf_url FROM datasheets WHERE id = ? AND device_id = ?')
+    .get(dsId, deviceId);
+  if (!existing) {
+    return res.status(404).json({ error: 'Datasheet non trovato.' });
+  }
+  db.prepare('DELETE FROM datasheets WHERE id = ?').run(dsId);
+  safeUnlinkUpload(existing.file_pdf_url);
+  res.json({ ok: true, deleted_id: dsId });
+});
+
 module.exports = router;

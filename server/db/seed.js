@@ -843,6 +843,55 @@ Al primo avvio impostare l'orologio digitale tenendo premuti i tasti + e - conte
       },
     ];
     for (const log of logs) insertLog.run(log);
+
+    // 6. Messaggi interni iniziali per rendere viva subito la casella di posta interna
+    const insertMessage = db.prepare(`
+      INSERT INTO internal_messages (sender_id, recipient_id, oggetto, corpo, device_id, letto, created_at)
+      VALUES (@sender_id, @recipient_id, @oggetto, @corpo, @device_id, @letto, @created_at)
+    `);
+    const messages = [
+      {
+        sender_id: 4,
+        recipient_id: 1,
+        oggetto: 'Benvenuto su TechMate Casa — Catalogo aggiornato!',
+        corpo:
+          'Ciao Marco, abbiamo appena caricato nel Catalogo Domestico anche la Lavastoviglie EcoDish 14, la Caldaia EcoHeat 24kW e il Forno ThermoChef 70L. Se ti serve aggiungere un altro elettrodomestico rispondi pure a questo messaggio!',
+        device_id: null,
+        letto: 0,
+        created_at: '2026-12-21 09:30:00',
+      },
+      {
+        sender_id: 2,
+        recipient_id: 3,
+        oggetto: 'Richiesta verifica procedura flussostato Pompa C-01',
+        corpo:
+          'Ciao Elena, ho inserito una proposta sul controllo del flussostato magnetico post-filtro per E-FLOW-02. Quando hai un minuto riesci a validarla nel Pannello Esperto?',
+        device_id: 4,
+        letto: 0,
+        created_at: '2026-12-21 11:20:00',
+      },
+      {
+        sender_id: 3,
+        recipient_id: 2,
+        oggetto: 'Dritta PT100 su Pompa C-01 aggiornata',
+        corpo:
+          'Ciao Luca, ho pubblicato la procedura validata per lo spurgo testa pompa e serraggio connettore M12 PT100 in caso di allarme E-TEMP-01. Fammi sapere al prossimo turno!',
+        device_id: 4,
+        letto: 0,
+        created_at: '2026-12-21 14:15:00',
+      },
+      {
+        sender_id: 1,
+        recipient_id: 4,
+        oggetto: 'Richiesta aggiunta Asciugatrice al catalogo',
+        corpo:
+          'Salve Admin, sarebbe possibile aggiungere al catalogo TechMate Casa anche una asciugatrice a pompa di calore? Grazie!',
+        device_id: null,
+        letto: 0,
+        created_at: '2026-12-22 08:45:00',
+      },
+    ];
+    for (const m of messages) insertMessage.run(m);
   });
 
   seedTransaction();

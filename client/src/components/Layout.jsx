@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   LogIn,
   LogOut,
+  Mail,
 } from 'lucide-react';
 import { useApp, PLC_ALERT_PRESETS } from '../context/AppContext';
 import AlertBanner from './AlertBanner';
@@ -32,6 +33,7 @@ export default function Layout({ children }) {
     activeAlerts,
     sseConnected,
     simulatingAlert,
+    unreadMessagesCount,
     selectCasaMode,
     selectAziendaMode,
     toggleAziendaRole,
@@ -47,10 +49,13 @@ export default function Layout({ children }) {
   const navItems = [
     { to: '/', label: 'Home', icon: Home, exact: true },
     { to: '/dispositivi', label: isAzienda ? 'Macchinari' : 'Dispositivi', icon: Cpu },
-    ...(isAzienda && (isEsperto || isAdmin)
+    ...(isAdmin || (isAzienda && isEsperto)
       ? [{ to: '/esperto', label: 'Esperto', icon: GraduationCap }]
       : []),
     ...(isAdmin ? [{ to: '/admin', label: 'Admin', icon: ShieldCheck }] : []),
+    ...(isAuthenticated
+      ? [{ to: '/messaggi', label: 'Mail', icon: Mail, badge: unreadMessagesCount }]
+      : []),
     { to: '/dashboard', label: 'Dashboard', icon: BarChart3 },
   ];
 
@@ -140,6 +145,11 @@ export default function Layout({ children }) {
                 >
                   <Icon className="w-4 h-4" />
                   {item.label}
+                  {item.badge > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-red-600 text-white leading-none">
+                      {item.badge}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -367,7 +377,14 @@ export default function Layout({ children }) {
                     : 'text-slate-500'
                 }`}
               >
-                <Icon className="w-5 h-5" />
+                <div className="relative">
+                  <Icon className="w-5 h-5" />
+                  {item.badge > 0 && (
+                    <span className="absolute -top-1.5 -right-2 px-1 rounded-full text-[9px] font-extrabold bg-red-600 text-white leading-tight">
+                      {item.badge}
+                    </span>
+                  )}
+                </div>
                 <span>{item.label}</span>
               </Link>
             );

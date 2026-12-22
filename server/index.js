@@ -18,6 +18,7 @@ const diagnosisRouter = require('./routes/diagnosis');
 const solutionsRouter = require('./routes/solutions');
 const alertsRouter = require('./routes/alerts');
 const dashboardRouter = require('./routes/dashboard');
+const messagesRouter = require('./routes/messages');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3001;
@@ -49,6 +50,7 @@ app.use('/api/diagnosis', diagnosisRouter);
 app.use('/api/solutions', solutionsRouter);
 app.use('/api', alertsRouter); // Espone POST /api/alert, GET /api/alerts, GET /api/alerts/stream
 app.use('/api/dashboard', dashboardRouter);
+app.use('/api/messages', messagesRouter);
 
 // Gestione route API inesistenti
 app.use('/api', (_req, res) => {

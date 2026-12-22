@@ -1,8 +1,35 @@
-import React from 'react';
-import { X, FileText, Download, Calendar } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, FileText, Download, Calendar, Trash2 } from 'lucide-react';
+import { apiDelete } from '../api/client';
+import { useApp } from '../context/AppContext';
 
-export default function DatasheetViewerModal({ device, datasheets = [], onClose }) {
+export default function DatasheetViewerModal({
+  device,
+  datasheets = [],
+  onClose,
+  onChanged,
+}) {
+  const { isAdmin } = useApp();
+  const [list, setList] = useState(datasheets);
+  const [deletingId, setDeletingId] = useState(null);
+  const [err, setErr] = useState('');
+
   if (!device) return null;
+
+  async function handleDelete(ds) {
+    if (!window.confirm(`Eliminare il datasheet "${ds.titolo_documento}"?`)) return;
+    setDeletingId(ds.id);
+    setErr('');
+    try {
+      await apiDelete(`/api/devices/${device.id}/datasheets/${ds.id}`);
+      setList((prev) => prev.filter((item) => item.id !== ds.id));
+      onChanged?.();
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
@@ -27,12 +54,18 @@ export default function DatasheetViewerModal({ device, datasheets = [], onClose 
         </div>
 
         <div className="p-5 max-h-[75vh] overflow-y-auto space-y-4">
-          {datasheets.length === 0 ? (
+          {err && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+              {err}
+            </div>
+          )}
+
+          {list.length === 0 ? (
             <p className="text-sm text-slate-500 text-center py-8">
               Nessun datasheet associato a questo dispositivo.
             </p>
           ) : (
-            datasheets.map((ds) => (
+            list.map((ds) => (
               <div
                 key={ds.id}
                 className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3"
@@ -44,17 +77,31 @@ export default function DatasheetViewerModal({ device, datasheets = [], onClose 
                       <Calendar className="w-3 h-3" /> Caricato: {ds.data_caricamento}
                     </p>
                   </div>
-                  {ds.file_pdf_url && (
-                    <a
-                      href={ds.file_pdf_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      Apri PDF
-                    </a>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {ds.file_pdf_url && (
+                      <a
+                        href={ds.file_pdf_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Apri PDF
+                      </a>
+                    )}
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        disabled={deletingId === ds.id}
+                        onClick={() => handleDelete(ds)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-bold disabled:opacity-60"
+                        title="Elimina datasheet (solo Admin)"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Elimina
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {ds.testo_estratto ? (
